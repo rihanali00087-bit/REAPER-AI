@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shadow AI</title>
+
+<!-- Tailwind CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Markdown -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<style>
+body { font-family: system-ui; }
+/* Splash Screen Animations */
+#splash { 
+  position: fixed; inset: 0; background: linear-gradient(135deg,#4f46e5,#06b6d4); 
+  display:flex; justify-content:center; align-items:center; flex-direction:column; color:white; z-index:50;
+}
+#splash h1 { font-size:2rem; font-weight:bold; opacity:0; animation:fadeIn 1.5s forwards; }
+#splash p { margin-top:1rem; opacity:0; animation:fadeIn 2s forwards 0.5s; }
+@keyframes fadeIn { to { opacity:1; } }
+/* Smooth Scroll for chat */
+#chat { scroll-behavior: smooth; }
+/* Sidebar transition */
+#sidebar { transition: transform 0.3s ease; }
+</style>
+</head>
+
+<body class="bg-gray-100 dark:bg-gray-900 relative">
+
+<!-- Splash Screen -->
+<div id="splash">
+  <h1>Shadow AI</h1>
+  <p>Initializing...</p>
+</div>
+
+<!-- Loading fallback -->
+<div id="loading" class="flex items-center justify-center h-screen text-lg hidden">
+  Loading Shadow AI...
+</div>
+
+<div id="app" class="hidden flex min-h-screen">
+
+  <!-- Sidebar -->
+  <div id="sidebar" class="fixed md:static z-40 bg-white dark:bg-gray-800 w-64 h-full border-r -translate-x-full md:translate-x-0">
+    <div class="p-4 flex justify-between items-center">
+      <button onclick="newChat()" class="bg-gradient-to-r from-purple-600 to-blue-500 text-white px-3 py-1 rounded shadow hover:scale-105 transition">New Shadow AI Chat</button>
+      <button onclick="toggleSidebar()" class="md:hidden text-lg">✖</button>
+    </div>
+    <div id="chatList" class="p-2 space-y-2 overflow-y-auto h-[80vh]"></div>
+  </div>
+
+  <!-- Main -->
+  <div class="flex-1 flex flex-col">
+
+    <!-- Top Bar -->
+    <div class="flex justify-between p-3 border-b bg-white dark:bg-gray-800">
+      <button onclick="toggleSidebar()" class="md:hidden text-xl">☰</button>
+      <div class="flex gap-2">
+        <button onclick="toggleDark()">🌙</button>
+        <button onclick="openSettings()">⚙</button>
+        <button onclick="replayLast()" title="Replay last prompt">🔁</button>
+      </div>
+    </div>
+
+    <!-- Chat -->
+    <div id="chat" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+
+    <!-- Input -->
+    <div class="sticky bottom-0 bg-white dark:bg-gray-800 p-2 border-t">
+      <div class="flex gap-2">
+        <input id="input" class="flex-1 p-2 border rounded" placeholder="Ask Shadow AI anything..." />
+        <button onclick="send()" class="bg-gradient-to-r from-purple-600 to-blue-500 text-white px-4 rounded shadow hover:scale-105 transition">Send</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settings" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+  <div class="bg-white dark:bg-gray-800 p-4 rounded w-80 space-y-3">
+    <h2 class="text-lg font-bold">Shadow AI Settings</h2>
+    <input id="apiKey" type="password" placeholder="API Key" class="w-full p-2 border rounded">
+    <input id="model" placeholder="Model" class="w-full p-2 border rounded">
+    <textarea id="systemPrompt" placeholder="System Prompt" class="w-full p-2 border rounded"></textarea>
+    <div class="flex justify-end gap-2">
+      <button onclick="saveSettings()" class="bg-gradient-to-r from-purple-600 to-blue-500 text-white px-4 py-1 rounded shadow hover:scale-105 transition">Save</button>
+      <button onclick="closeSettings()" class="px-4 py-1 rounded border">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== STATE ===== */
+let chats = JSON.parse(localStorage.getItem("chats") || "[]");
+let current = 0;
+let lastPrompt = "";
+
+/* ===== INIT ===== */
+function init(){
+  if(!chats.length){
+    chats.push({name:"New Shadow AI Chat", messages:[]});
+  }
+  renderChats();
+  renderMessages();
+  loadSettings();
+
+  // Hide splash after 2s
+  setTimeout(()=>document.getElementById("splash").style.display="none",2000);
+  document.getElementById("loading").style.display="none";
+  document.getElementById("app").classList.remove("hidden");
+}
+setTimeout(init, 100);
+
+/* ===== SIDEBAR ===== */
+function toggleSidebar(){
+  document.getElementById("sidebar").classList.toggle("-translate-x-full");
+}
+
+/* ===== DARK MODE ===== */
+function toggleDark(){
+  document.documentElement.classList.toggle("dark");
+  localStorage.setItem("dark", document.documentElement.classList.contains("dark"));
+}
+if(localStorage.getItem("dark")==="true"){ document.documentElement.classList.add("dark"); }
+
+/* ===== CHAT ===== */
+function newChat(){
+  chats.push({name:"New Shadow AI Chat", messages:[]});
+  current = chats.length-1;
+  save();
+  renderChats();
+  renderMessages();
+}
+
+function renderChats(){
+  const list = document.getElementById("chatList");
+  list.innerHTML="";
+  chats.forEach((c,i)=>{
+    const div = document.createElement("div");
+    div.className="p-2 bg-gray-200 dark:bg-gray-700 rounded cursor-pointer hover:bg-gray-300 dark:hover:bg-gray-600 transition";
+    div.innerHTML = `
+      <div onclick="selectChat(${i})">${c.name}</div>
+      <div class="flex gap-2 mt-1 text-xs">
+        <button onclick="renameChat(${i})">Rename</button>
+        <button onclick="deleteChat(${i})">Delete</button>
+      </div>
+    `;
+    list.appendChild(div);
+  });
+}
+
+function selectChat(i){ current=i; renderMessages(); }
+function renameChat(i){ let n=prompt("New name"); if(n){chats[i].name=n;save();renderChats();}}
+function deleteChat(i){ if(confirm("Delete chat?")){ chats.splice(i,1); current=0; save(); renderChats(); renderMessages(); }}
+
+/* ===== MESSAGES ===== */
+function renderMessages(){
+  const chat = document.getElementById("chat");
+  chat.innerHTML="";
+  chats[current].messages.forEach(m=>{
+    const div=document.createElement("div");
+    div.className = m.role==="user" ? "text-right" : "text-left";
+    div.innerHTML = `<div class="inline-block p-2 rounded bg-${m.role==="user"?"blue-500 text-white":"gray-300 dark:bg-gray-700"}">${marked.parse(m.content)}</div>`;
+    chat.appendChild(div);
+  });
+  chat.scrollTop = chat.scrollHeight;
+}
+
+/* ===== SEND ===== */
+async function send(){
+  const input = document.getElementById("input");
+  const text = input.value.trim();
+  if(!text) return;
+  input.value="";
+  lastPrompt=text;
+  chats[current].messages.push({role:"user", content:text});
+  renderMessages();
+  save();
+  await streamResponse();
+}
+
+/* ===== FAST REPLAY ===== */
+function replayLast(){ if(lastPrompt){ document.getElementById("input").value=lastPrompt; send(); } }
+
+/* ===== STREAM + TYPING ===== */
+async function streamResponse(){
+  const apiKey = localStorage.getItem("apiKey");
+  const model = localStorage.getItem("model") || "deepseek/deepseek-r1:free";
+  const system = localStorage.getItem("systemPrompt") || "";
+  if(!apiKey){ alert("Set API key"); return; }
+
+  let aiMsg = {role:"assistant", content:""};
+  chats[current].messages.push(aiMsg);
+  renderMessages();
+
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method:"POST",
+    headers:{
+      "Authorization":"Bearer "+apiKey,
+      "Content-Type":"application/json"
+    },
+    body: JSON.stringify({
+      model,
+      messages:[{role:"system",content:system},...chats[current].messages],
+      stream:true
+    })
+  });
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+
+  while(true){
+    const {done,value}=await reader.read();
+    if(done) break;
+    const chunk = decoder.decode(value);
+    chunk.split("\n").forEach(line=>{
+      if(line.startsWith("data:")){
+        const data=line.replace("data:","");
+        if(data==="[DONE]") return;
+        try{
+          const json=JSON.parse(data);
+          const token=json.choices[0].delta.content;
+          if(token){
+            aiMsg.content+=token;
+            renderMessages();
+          }
+        }catch{}
+      }
+    });
+  }
+  save();
+}
+
+/* ===== SETTINGS ===== */
+function openSettings(){ document.getElementById("settings").classList.remove("hidden"); }
+function closeSettings(){ document.getElementById("settings").classList.add("hidden"); }
+function saveSettings(){
+  localStorage.setItem("apiKey", document.getElementById("apiKey").value);
+  localStorage.setItem("model", document.getElementById("model").value);
+  localStorage.setItem("systemPrompt", document.getElementById("systemPrompt").value);
+  closeSettings();
+}
+function loadSettings(){
+  document.getElementById("apiKey").value=localStorage.getItem("apiKey")||"";
+  document.getElementById("model").value=localStorage.getItem("model")||"deepseek/deepseek-r1:free";
+  document.getElementById("systemPrompt").value=localStorage.getItem("systemPrompt")||"";
+}
+
+/* ===== SAVE ===== */
+function save(){ localStorage.setItem("chats",JSON.stringify(chats)); }
+</script>
+
+</body>
+</html>
